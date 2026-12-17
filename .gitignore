@@ -1,0 +1,9 @@
+bin/
+obj/
+dist/
+.superpowers/
+*.user
+[Cc][Ll][Aa][Uu][Dd][Ee]*.md
+.claude/
+.playwright-mcp/
+docs/

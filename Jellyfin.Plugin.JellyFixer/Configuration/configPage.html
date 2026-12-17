@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>JellyFixer</title>
+</head>
+<body>
+    <div id="jellyFixerConfigPage" data-role="page" class="page type-interior pluginConfigurationPage jellyFixerConfigPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <h1>JellyFixer</h1>
+                <p>Viewers report a problem with the button on movies and episodes, or as a Seerr issue. An AI agent then looks for a better file or subtitle.</p>
+                <form class="jellyFixerForm">
+                    <label class="checkboxContainer">
+                        <input is="emby-checkbox" type="checkbox" data-field="DryRun" />
+                        <span>Dry run: decide and log, but change nothing</span>
+                    </label>
+                    <div class="fieldDescription">Reports made during a dry run are repaired once you turn it off. A recycle bin in Sonarr and Radarr is required: without one, reports stay in dry run, because importing a replacement deletes the old file.</div>
+                    <label class="checkboxContainer">
+                        <input is="emby-checkbox" type="checkbox" data-field="ShowButton" />
+                        <span>Show the report button on movies and episodes</span>
+                    </label>
+                    <div class="fieldDescription">Open pages follow after a reload. Reports already made are still repaired, and Seerr issues still work.</div>
+
+                    <h2>Anthropic</h2>
+                    <div class="inputContainer"><input is="emby-input" type="password" autocomplete="off" data-field="AnthropicKey" label="API key" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-field="Model" label="Model" required /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-field="SubtitleLanguages" label="Subtitle languages you want, such as English, German" /></div>
+
+                    <h2>Sonarr</h2>
+                    <div class="inputContainer"><input is="emby-input" type="url" data-field="SonarrUrl" label="Address, such as http://10.0.0.2:8989" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" autocomplete="off" data-field="SonarrKey" label="API key" /></div>
+
+                    <h2>Radarr</h2>
+                    <div class="inputContainer"><input is="emby-input" type="url" data-field="RadarrUrl" label="Address, such as http://10.0.0.2:7878" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" autocomplete="off" data-field="RadarrKey" label="API key" /></div>
+
+                    <h2>Bazarr (optional)</h2>
+                    <div class="inputContainer"><input is="emby-input" type="url" data-field="BazarrUrl" label="Address, such as http://10.0.0.2:6767" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" autocomplete="off" data-field="BazarrKey" label="API key" /></div>
+
+                    <h2>Seerr (optional)</h2>
+                    <div class="inputContainer"><input is="emby-input" type="url" data-field="SeerrUrl" label="Address, such as http://10.0.0.2:5055" /></div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="password" autocomplete="off" data-field="SeerrKey" label="API key" />
+                        <div class="fieldDescription">Open issues about the video, audio or subtitles of a movie or a single episode become reports. When one is fixed, its issue gets a comment and is resolved. "Other" issues and whole seasons are left to you. In a dry run, nothing is changed in Seerr.</div>
+                    </div>
+
+                    <h2>When a report needs you</h2>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="url" data-field="WebhookUrl" label="Webhook address (optional)" />
+                        <div class="fieldDescription">Gets a JSON message with title, kind, reason and reportedBy. It always shows in Jellyfin's activity log too.</div>
+                    </div>
+
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                    <button is="emby-button" type="button" class="raised block jellyFixerTest"><span>Test saved connections</span></button>
+                </form>
+                <ul class="jellyFixerResults" role="status"></ul>
+                <h2>Reports</h2>
+                <div class="jellyFixerReports"></div>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '5d0c6f1e-8f0b-4c0e-9d55-2b7c3f6a9e41';
+                var page = document.querySelector('.jellyFixerConfigPage');
+                var fields = page.querySelectorAll('[data-field]');
+                var statusText = { Queued: 'Waiting', Working: 'Working', Downloading: 'Downloading', Fixed: 'Fixed', SubtitlesReplaced: 'Subtitles replaced', NeedsOwner: 'Needs you', Cancelled: 'Cancelled' };
+
+                // Reports hold text from users and release names from strangers, so always textContent, never innerHTML.
+                function el(tag, text) {
+                    var node = document.createElement(tag);
+                    node.textContent = text || '';
+                    return node;
+                }
+
+                function get(path) {
+                    return ApiClient.getJSON(ApiClient.getUrl('JellyFixer/' + path));
+                }
+
+                function showReports() {
+                    get('Reports').then(function (reports) {
+                        var box = page.querySelector('.jellyFixerReports');
+                        box.replaceChildren();
+                        if (!reports.length) {
+                            box.append(el('p', 'No reports yet.'));
+                        }
+                        reports.forEach(function (r) {
+                            var details = document.createElement('details');
+                            details.append(el('summary', [statusText[r.Status] || r.Status, r.Title, r.Kind, r.User, new Date(r.Created).toLocaleString()].join(' · ')));
+                            r.Notes.forEach(function (n) { details.append(el('blockquote', n)); });
+                            var steps = document.createElement('ol');
+                            r.Steps.forEach(function (s) { steps.append(el('li', new Date(s.At).toLocaleString() + ': ' + s.Text)); });
+                            details.append(steps);
+                            box.append(details);
+                        });
+                    });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        fields.forEach(function (f) {
+                            if (f.type === 'checkbox') { f.checked = config[f.dataset.field]; } else { f.value = config[f.dataset.field] || ''; }
+                        });
+                        Dashboard.hideLoadingMsg();
+                    });
+                    showReports();
+                });
+
+                page.querySelector('.jellyFixerForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        fields.forEach(function (f) {
+                            config[f.dataset.field] = f.type === 'checkbox' ? f.checked : f.value.trim();
+                        });
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                    });
+                });
+
+                page.querySelector('.jellyFixerTest').addEventListener('click', function () {
+                    var list = page.querySelector('.jellyFixerResults');
+                    list.replaceChildren(el('li', 'Testing…'));
+                    get('Test').then(function (results) {
+                        list.replaceChildren.apply(list, results.map(function (r) { return el('li', (r.Ok ? '✓ ' : '✗ ') + r.Name + ': ' + r.Message); }));
+                    }, function () { list.replaceChildren(el('li', 'The test itself failed. See the Jellyfin log.')); });
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

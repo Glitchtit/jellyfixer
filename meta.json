@@ -1,0 +1,15 @@
+{
+  "category": "General",
+  "changelog": "Also takes reports from Seerr issues.",
+  "description": "Adds a button to report bad video, audio or subtitles. An AI agent then finds a replacement through Sonarr, Radarr and Bazarr.",
+  "guid": "5d0c6f1e-8f0b-4c0e-9d55-2b7c3f6a9e41",
+  "name": "JellyFixer",
+  "overview": "Report a problem, get a better file.",
+  "owner": "Glitchtit",
+  "targetAbi": "12.2.0",
+  "timestamp": "2026-12-17T00:00:00.0000000Z",
+  "version": "1.1.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": ["Jellyfin.Plugin.JellyFixer.dll", "Microsoft.Extensions.AI.Abstractions.dll", "Anthropic.dll"]
+}
